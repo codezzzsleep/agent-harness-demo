@@ -1,6 +1,7 @@
 from typing import Protocol
 
 from model import ModelReply
+from tools import build_tools
 
 SYSTEM_PROMPT = "You are a helpful assistant. Answer clearly and accurately."
 
@@ -12,6 +13,7 @@ class Model(Protocol):
 class AgentSession:
     def __init__(self, model: Model) -> None:
         self.model = model
+        self.tools = build_tools()
         self.messages: list[dict[str, object]] = [
             {"role": "system", "content": SYSTEM_PROMPT}
         ]

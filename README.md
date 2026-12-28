@@ -7,9 +7,13 @@ A small terminal chat agent using the OpenAI Python SDK with MiniMax's OpenAI-co
 - `cli.py`: `.env` loading, terminal input/output, and process entry point
 - `model.py`: OpenAI-compatible model transport and response type
 - `runtime.py`: one in-memory conversation session and message history
-- `test_cli.py`: offline unit tests with a fake model
+- `tools.py`: per-session registry, tool schemas and validation
+- `test_cli.py`, `test_tools.py`: offline chat and tool tests
 
-Tool registration and persistent storage will live in their own modules when those features are added.
+Each session has a calculator, simulated weather lookup and in-memory todos.
+`session.tools.specs()` generates function schemas from signatures and docstrings.
+`session.tools.execute("todo", '{"action":"list"}')` validates and dispatches a call.
+The model does not call tools yet. Todos are discarded when the session ends.
 
 ## Requirements
 
