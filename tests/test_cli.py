@@ -1,3 +1,4 @@
+import os
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -6,8 +7,8 @@ from unittest.mock import patch
 
 from colorama import Fore
 
-from cli import main, run_chat
-from model import ModelReply
+from cli import load_token_budget, main, run_chat
+from model import ModelReply, TokenBudget
 from runtime import AgentSession, SYSTEM_PROMPT
 from session import SessionStore
 
@@ -23,6 +24,26 @@ class FakeClient:
 
 
 class ChatTests(unittest.TestCase):
+    def test_token_budget_defaults_and_overrides(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(load_token_budget().input_limit, 892_627)
+            os.environ.update(MINIMAX_CONTEXT_WINDOW='4096', MINIMAX_MAX_COMPLETION_TOKENS='1024')
+            self.assertEqual(load_token_budget(), TokenBudget(4096, 1024))
+            os.environ['MINIMAX_MAX_COMPLETION_TOKENS'] = '4096'
+            with self.assertRaisesRegex(ValueError, 'below the context window'):
+                load_token_budget()
+
+    def test_summary_trace_is_separate_from_tools_and_chat_history(self):
+        client = FakeClient(['ok', 'summary', 'ok'])
+        client.budget = TokenBudget(4000, 500)
+        session = AgentSession(client)
+        incoming = iter(['一' * 2300, '二' * 200, '/exit'])
+        output = []
+        run_chat(session, lambda _: next(incoming), output.append)
+        self.assertTrue(any('context>' in line and 'summarized' in line for line in output))
+        self.assertNotIn('tool>', str(output))
+        self.assertNotIn('summary', str(session.messages))
+
     def test_session_sends_system_prompt_and_user_message(self):
         client = FakeClient(["Hello!"])
         session = AgentSession(client)

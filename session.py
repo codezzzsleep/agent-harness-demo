@@ -4,12 +4,13 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 
 SESSION_ID = re.compile(r'[0-9a-f]{32}')
 UNTITLED = '新会话'
 TITLE_LIMIT = 32
+MAX_SUMMARY_CHARS = 1600
 
 
 def make_title(text: str) -> str:
@@ -32,6 +33,14 @@ class Todo(BaseModel):
     done: bool = False
 
 
+class HistorySummary(BaseModel):
+    """Covers messages[:end]. The message at end starts the next turn."""
+
+    model_config = ConfigDict(strict=True, frozen=True, extra='forbid')
+    end: int = Field(gt=0)
+    text: str = Field(max_length=MAX_SUMMARY_CHARS, pattern=r'\S')
+
+
 class SessionState(BaseModel):
     model_config = ConfigDict(strict=True, extra='forbid')
     session_id: str = Field(default_factory=lambda: uuid4().hex)
@@ -39,6 +48,15 @@ class SessionState(BaseModel):
     revision: int = Field(default=0, ge=0)
     messages: list[dict]
     todos: list[Todo]
+    summary: HistorySummary | None = None
+
+    @model_validator(mode='after')
+    def check_summary(self):
+        if self.summary:
+            end = self.summary.end
+            if end >= len(self.messages) or self.messages[end]['role'] != 'user':
+                raise ValueError('Invalid summary boundary')
+        return self
 
     @field_validator('messages')
     @classmethod
@@ -136,7 +154,7 @@ class SessionStore:
                     raise ValueError('Session ID already exists.')
                 snapshot = SessionState(
                     session_id=state.session_id, title=state.title, revision=state.revision + 1,
-                    messages=state.messages, todos=state.todos,
+                    messages=state.messages, todos=state.todos, summary=state.summary,
                 )
                 stream.write(snapshot.model_dump_json(indent=2, exclude={
                     'messages': {'__all__': {'reasoning_content'}},

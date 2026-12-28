@@ -2,14 +2,62 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
+import httpx
 from openai.types.chat import ChatCompletion
 
-from model import ModelReply, OpenAICompatibleModel
+from model import ModelReply, OpenAICompatibleModel, TokenBudget
 from runtime import AgentSession, MAX_TOOL_ROUNDS
 from tests.helpers import call
 
 
 class LoopTests(unittest.TestCase):
+    def test_sdk_usage_summary_and_retry_after_tool_without_replaying_todo(self):
+        bodies = []
+        replies = iter([
+            {'content': 'first'},
+            {'content': 'earlier fact'},
+            {'content': 'second'},
+            {'tool_calls': [call('t', 'todo', action='add', title='report')]},
+            None,  # Provider rejected the subsequent inference after the tool ran.
+            {'content': 'updated fact'},
+            {'content': 'saved'},
+        ])
+
+        def handler(request):
+            bodies.append(json.loads(request.content))
+            message = next(replies)
+            if message is None:
+                return httpx.Response(400, json={'error': {
+                    'message': 'context full', 'type': 'invalid_request_error',
+                    'code': 'context_length_exceeded',
+                }})
+            prompt = 7190 if len(bodies) == 1 else 800
+            return httpx.Response(200, json={
+                'id': 'test', 'created': 0, 'model': 'test', 'object': 'chat.completion',
+                'choices': [{'index': 0, 'message': {'role': 'assistant', **message},
+                             'finish_reason': 'tool_calls' if 'tool_calls' in message else 'stop'}],
+                'usage': {'prompt_tokens': prompt, 'completion_tokens': 10, 'total_tokens': prompt + 10},
+            })
+
+        model = OpenAICompatibleModel('test', 'https://test.invalid/v1', 'test',
+                                      budget=TokenBudget(10_000, 2000))
+        self.addCleanup(model.client.close)
+        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+            model.client = model.client.with_options(http_client=client)
+            session = AgentSession(model)
+            first = session.respond('first question')
+            self.assertEqual((first.prompt_tokens, first.completion_tokens), (7190, 10))
+            self.assertEqual(session.respond('next').text, 'second')
+            self.assertEqual(session.respond('add report').text, 'saved')
+
+        self.assertEqual([i for i, body in enumerate(bodies) if 'tools' not in body], [1, 5])
+        self.assertTrue(all(body['max_completion_tokens'] == 2000 for body in bodies))
+        self.assertIn('earlier fact', str(bodies[5]['messages']))
+        self.assertNotIn('add report', str(bodies[5]['messages']))
+        self.assertEqual(bodies[4]['messages'][-3:], bodies[6]['messages'][-3:])
+        self.assertEqual(bodies[6]['messages'][-1]['tool_call_id'], 't')
+        self.assertEqual(len(session.session.state.todos), 1)
+
     @patch("model.OpenAI")
     def test_native_calls_and_feedback(self, client):
         create = client.return_value.chat.completions.create

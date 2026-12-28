@@ -7,7 +7,7 @@ from pathlib import Path
 from colorama import Fore, Style, just_fix_windows_console
 from dotenv import load_dotenv
 
-from model import OpenAICompatibleModel
+from model import OpenAICompatibleModel, TokenBudget
 from runtime import AgentSession
 from session import SessionStore
 
@@ -65,6 +65,12 @@ def run_chat(
     read: Callable[[str], str] = input,
     write: Callable[[str], object] = print,
 ) -> None:
+    def trace(event: str) -> None:
+        if event.startswith("context: "):
+            write(f"{Fore.CYAN}context>{Style.RESET_ALL} {event.removeprefix('context: ')}")
+        else:
+            write(f"{Fore.MAGENTA}tool>{Style.RESET_ALL} {event}")
+
     write("Agent Harness. Type /exit or /quit to leave.")
     if session.store:
         write(f"Session {session.session_id}  |  /new  /sessions  /resume [id]")
@@ -101,9 +107,7 @@ def run_chat(
                 write(f"Session {session.session_id}  {session.title}")
                 continue
 
-            reply = session.respond(
-                user_text, trace=lambda event: write(f"{Fore.MAGENTA}tool>{Style.RESET_ALL} {event}")
-            )
+            reply = session.respond(user_text, trace=trace)
         except Exception as exc:
             write(f"{Fore.RED}error>{Style.RESET_ALL} {exc}")
             continue
@@ -118,6 +122,14 @@ def confirm_action(action: str) -> bool:
         return False
     answer = input(f"{Fore.YELLOW}Allow {action}? [y/N]{Style.RESET_ALL} ")
     return answer.strip().lower() in {"y", "yes"}
+
+
+def load_token_budget() -> TokenBudget:
+    return TokenBudget(
+        context_window=int(os.getenv("MINIMAX_CONTEXT_WINDOW", TokenBudget.context_window)),
+        max_completion_tokens=int(os.getenv("MINIMAX_MAX_COMPLETION_TOKENS",
+                                            TokenBudget.max_completion_tokens)),
+    )
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -145,8 +157,8 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(2)
 
     base_url = os.environ.get("MINIMAX_BASE_URL") or "https://api.minimax.io/v1"
-    model = OpenAICompatibleModel(api_key, base_url, model_name)
     try:
+        model = OpenAICompatibleModel(api_key, base_url, model_name, budget=load_token_budget())
         run_chat(AgentSession(model, confirm=confirm_action, store=store, session_id=args.resume))
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
