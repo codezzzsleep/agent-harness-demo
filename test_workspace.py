@@ -6,7 +6,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from tools import ToolRegistry
-from workspace import bash_path, register_workspace
+from tools.bash import bash_path
+from tools.workspace import register_workspace
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -45,8 +46,8 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(result, {'output': 'hello', 'truncated': False, 'exit_code': 0})
         self.assertEqual(self.run_tool('bash', command='exit 3')['exit_code'], 3)
 
-    @patch('workspace.bash_path', return_value='bash')
-    @patch('workspace.subprocess.run', side_effect=subprocess.TimeoutExpired('bash', 15))
+    @patch('tools.bash.bash_path', return_value='bash')
+    @patch('tools.bash.subprocess.run', side_effect=subprocess.TimeoutExpired('bash', 15))
     def test_confirmation_and_timeout(self, run, shell):
         self.confirm.return_value = False
         self.assertEqual(self.run_tool('bash', command='pwd')['error'], 'permission_denied')
