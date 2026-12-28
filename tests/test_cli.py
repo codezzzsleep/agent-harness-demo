@@ -1,11 +1,15 @@
 from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from colorama import Fore
 
-from cli import run_chat
+from cli import main, run_chat
 from model import ModelReply
 from runtime import AgentSession, SYSTEM_PROMPT
+from session import SessionStore
 
 
 class FakeClient:
@@ -26,10 +30,29 @@ class ChatTests(unittest.TestCase):
         result = session.respond("hi")
 
         self.assertEqual(result.text, "Hello!")
-        self.assertEqual(client.calls[0], [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": "hi"},
-        ])
+        system, user = client.calls[0]
+        self.assertEqual(system["role"], "system")
+        self.assertTrue(system["content"].startswith(SYSTEM_PROMPT))
+        self.assertIn("memory only", system["content"])
+        self.assertNotIn("/resume", system["content"])
+        self.assertEqual(user, {"role": "user", "content": "hi"})
+
+    def test_model_sees_storage_rules_on_creation_and_resume(self):
+        with TemporaryDirectory() as directory:
+            store = SessionStore(Path(directory))
+            client = FakeClient(["Saved", "Resume the same session"])
+            first = AgentSession(client, store=store)
+            first.respond("Do my todos survive closing the CLI?")
+            resumed = AgentSession(client, store=store, session_id=first.session_id)
+            resumed.respond("How do I get them back?")
+            for request in client.calls:
+                prompt = request[0]["content"]
+                self.assertIn("history and todos", prompt)
+                self.assertIn("saved locally", prompt)
+                self.assertIn("/sessions", prompt)
+                self.assertIn("/resume <id>", prompt)
+                self.assertNotIn("memory only", prompt)
+            self.assertNotIn("/resume", str(store.load(first.session_id).messages))
 
     def test_chat_keeps_history_between_turns(self):
         client = FakeClient(["First reply", "Second reply"])
@@ -48,6 +71,71 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(second_turn[2]["reasoning_content"], "brief test reasoning")
         self.assertIn(f"{Fore.GREEN}agent>", output[-1])
         self.assertTrue(output[-1].endswith("Second reply"))
+
+    def test_switch_commands_stay_out_of_model_history(self):
+        with TemporaryDirectory() as directory:
+            client = FakeClient(["rain", "report", "still raining"])
+            store = SessionStore(Path(directory))
+            session = AgentSession(client, store=store)
+            original = session.session_id
+            incoming = iter(["weather. Use mock data", "/new", "weekly", "/sessions", "/resume bad",
+                             f"/resume {original[:8]}", "still?", "/quit"])
+            output = []
+            run_chat(session, lambda _: next(incoming), output.append)
+            self.assertEqual(len(client.calls), 3)
+            self.assertEqual(session.session_id, original)
+            self.assertEqual(len(store.list_ids()), 2)
+            self.assertEqual([m["content"] for m in client.calls[1][1:]], ["weekly"])
+            self.assertEqual([m["content"] for m in client.calls[2][1:]],
+                             ["weather. Use mock data", "rain", "still?"])
+            self.assertTrue(any(line == f"  {original}  weather" for line in output))
+            self.assertTrue(any("Invalid session ID" in line for line in output))
+
+    def test_resume_picker_switches_by_displayed_number(self):
+        with TemporaryDirectory() as directory:
+            client = FakeClient(["rain", "report", "still raining"])
+            store = SessionStore(Path(directory))
+            session = AgentSession(client, store=store)
+            session.respond("杭州天气")
+            target = session.session_id
+            session.switch()
+            session.respond("写周报")
+            current = session.session_id
+            order = store.list_ids()
+            number = order.index(target) + 1
+            incoming = iter(["/resume  ", "0", str(number), "明天呢", "/exit"])
+            output = []
+            run_chat(session, lambda _: next(incoming), output.append)
+            self.assertTrue(any(f"{number}. [{target[:8]}]" in line and "杭州天气" in line
+                                for line in output))
+            self.assertTrue(any(line.startswith("*") and current[:8] in line for line in output))
+            self.assertEqual(session.session_id, target)
+            self.assertEqual(len(client.calls), 3)
+            self.assertEqual([m["content"] for m in client.calls[-1][1:]],
+                             ["杭州天气", "rain", "明天呢"])
+
+    def test_cancel_resume_keeps_current_session(self):
+        with TemporaryDirectory() as directory:
+            client = FakeClient([])
+            session = AgentSession(client, store=SessionStore(Path(directory)))
+            initial = session.session_id
+            incoming = iter(["/resume", "", "/exit"])
+            run_chat(session, lambda _: next(incoming), lambda _: None)
+            self.assertEqual(session.session_id, initial)
+            self.assertEqual(client.calls, [])
+
+    def test_startup_picker_cancel_does_not_create_a_session_or_load_model(self):
+        with TemporaryDirectory() as directory, patch("cli.SESSION_DIR", Path(directory)), \
+                patch("cli.just_fix_windows_console"), patch("cli.load_dotenv") as load_env, \
+                patch("builtins.input", return_value="") as select, patch("builtins.print"):
+            store = SessionStore(Path(directory))
+            main(["--resume"])
+            select.assert_not_called()
+            session = AgentSession(FakeClient([]), store=store)
+            main(["--resume"])
+            select.assert_called_once()
+            load_env.assert_not_called()
+            self.assertEqual(store.list_ids(), [session.session_id])
 
 
 if __name__ == "__main__":
