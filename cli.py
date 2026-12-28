@@ -40,6 +40,13 @@ def run_chat(
         write(f"{Fore.GREEN}agent>{Style.RESET_ALL} {reply.text}")
 
 
+def confirm_action(action: str) -> bool:
+    if not sys.stdin.isatty():
+        return False
+    answer = input(f"{Fore.YELLOW}Allow {action}? [y/N]{Style.RESET_ALL} ")
+    return answer.strip().lower() in {"y", "yes"}
+
+
 def main() -> None:
     just_fix_windows_console()
     load_dotenv()
@@ -52,7 +59,7 @@ def main() -> None:
     base_url = os.environ.get("MINIMAX_BASE_URL") or "https://api.minimax.io/v1"
     model = OpenAICompatibleModel(api_key, base_url, model_name)
     try:
-        run_chat(AgentSession(model))
+        run_chat(AgentSession(model, confirm=confirm_action))
     except KeyboardInterrupt:
         print("\nSession ended.")
 

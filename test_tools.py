@@ -14,7 +14,8 @@ class ToolTests(unittest.TestCase):
         specs = self.tools.specs()
         json.dumps(specs)
         functions = {s['function']['name']: s['function'] for s in specs}
-        self.assertEqual(set(functions), {'calculator', 'weather', 'todo'})
+        self.assertEqual(set(functions), {'calculator', 'weather', 'todo',
+                                          'read', 'write', 'find', 'bash'})
         schema = functions['calculator']['parameters']
         self.assertFalse(schema['additionalProperties'])
         self.assertEqual(schema['properties']['op']['enum'], ['+', '-', '*', '/'])

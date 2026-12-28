@@ -1,9 +1,13 @@
 import inspect
 import math
 import operator
+from collections.abc import Callable
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import ConfigDict, Field, ValidationError, create_model
+
+from workspace import register_workspace
 
 
 class ToolRegistry:
@@ -58,8 +62,9 @@ OPS = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.tr
 FORECASTS = {"guangzhou": "rain", "hangzhou": "sunny", "广州": "rain", "杭州": "sunny"}
 
 
-def build_tools() -> ToolRegistry:
+def build_tools(*, confirm: Callable[[str], bool] | None = None) -> ToolRegistry:
     registry = ToolRegistry()
+    register_workspace(registry, Path.cwd(), confirm)
     todos = {}
 
     @registry.tool

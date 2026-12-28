@@ -8,6 +8,7 @@ A small terminal chat agent using the OpenAI Python SDK with MiniMax's OpenAI-co
 - `model.py`: OpenAI-compatible model transport and response type
 - `runtime.py`: one in-memory conversation session and message history
 - `tools.py`: per-session registry, tool schemas and validation
+- `workspace.py`: file tools and Bash command execution
 - `test_cli.py`, `test_tools.py`: offline chat and tool tests
 
 Each session has a calculator, simulated weather lookup and in-memory todos.
@@ -17,6 +18,21 @@ The model receives tool schemas on each request. The runtime executes calls in o
 returns JSON results by call ID and asks the model again. Each user input permits
 five rounds of tools plus a final answer. `tool>` shows each execution status.
 Completed actions stay in history even if a later request fails. Todos are discarded on exit.
+
+## Workspace tools
+
+Start the CLI in a trusted working directory. `find` recursively matches filename
+globs like `*.py` (100 results). `read` pages UTF-8 text by character offset and
+limit. `write` creates or replaces a whole file. These tools use relative paths
+and skip `.env*`, `.git`, `.venv`, `node_modules` and `__pycache__`.
+Files are shared across sessions. File contents and command output go to the model.
+
+`write` and `bash` require interactive approval for every call (default: no).
+On Windows, install Git for Windows for Git Bash. Bash starts in the workspace
+but is **not sandboxed**: approved commands can access other paths, including
+secrets, or start processes. Review commands before approving. The shell has a
+15-second timeout; child processes may outlive it. Combined output returned to
+the model is capped at 8 KiB.
 
 ## Requirements
 
