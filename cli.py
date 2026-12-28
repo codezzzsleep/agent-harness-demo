@@ -28,7 +28,9 @@ def run_chat(
             return
 
         try:
-            reply = session.respond(user_text)
+            reply = session.respond(
+                user_text, trace=lambda event: write(f"{Fore.MAGENTA}tool>{Style.RESET_ALL} {event}")
+            )
         except Exception as exc:
             write(f"{Fore.RED}error>{Style.RESET_ALL} {exc}")
             continue

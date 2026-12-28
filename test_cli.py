@@ -13,7 +13,7 @@ class FakeClient:
         self.replies = iter(replies)
         self.calls = []
 
-    def complete(self, messages):
+    def complete(self, messages, tools):
         self.calls.append(deepcopy(messages))
         return ModelReply(next(self.replies), "brief test reasoning")
 

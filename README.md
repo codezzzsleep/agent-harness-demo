@@ -13,7 +13,10 @@ A small terminal chat agent using the OpenAI Python SDK with MiniMax's OpenAI-co
 Each session has a calculator, simulated weather lookup and in-memory todos.
 `session.tools.specs()` generates function schemas from signatures and docstrings.
 `session.tools.execute("todo", '{"action":"list"}')` validates and dispatches a call.
-The model does not call tools yet. Todos are discarded when the session ends.
+The model receives tool schemas on each request. The runtime executes calls in order,
+returns JSON results by call ID and asks the model again. Each user input permits
+five rounds of tools plus a final answer. `tool>` shows each execution status.
+Completed actions stay in history even if a later request fails. Todos are discarded on exit.
 
 ## Requirements
 
