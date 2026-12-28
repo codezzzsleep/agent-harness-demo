@@ -6,11 +6,7 @@ from openai.types.chat import ChatCompletion
 
 from model import ModelReply, OpenAICompatibleModel
 from runtime import AgentSession, MAX_TOOL_ROUNDS
-
-
-def call(key, name, **args):
-    return {"id": key, "type": "function",
-            "function": {"name": name, "arguments": json.dumps(args)}}
+from tests.helpers import call
 
 
 class LoopTests(unittest.TestCase):

@@ -5,9 +5,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-from tools import ToolRegistry
+from tools import build_tools
 from tools.bash import bash_path
-from tools.workspace import register_workspace
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -15,9 +14,8 @@ class WorkspaceTests(unittest.TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.tools = ToolRegistry()
         self.confirm = Mock(return_value=True)
-        register_workspace(self.tools, self.root, self.confirm)
+        self.tools = build_tools(root=self.root, confirm=self.confirm)
 
     def run_tool(self, name, **args):
         return self.tools.execute(name, json.dumps(args))

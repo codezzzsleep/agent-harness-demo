@@ -8,7 +8,7 @@ A small terminal chat agent using the OpenAI Python SDK with MiniMax's OpenAI-co
 - `model.py`: OpenAI-compatible model transport and response type
 - `runtime.py`: one in-memory conversation session and message history
 - `tools/`: one module per tool, shared file policy in `workspace.py`, schema validation in `registry.py`
-- `test_*.py`: offline chat, loop and tool tests
+- `tests/`: offline tests and a separately invoked live model suite
 
 Each session has a calculator, simulated weather lookup and in-memory todos.
 `session.tools.specs()` generates function schemas from signatures and docstrings.
@@ -69,4 +69,14 @@ Type `/exit` or `/quit` to end the session. Conversation history is kept in memo
 python -m unittest discover -v
 ```
 
-Tests use a fake model client and do not make network requests.
+Default discovery runs offline. To exercise the real model, configure `.env` and run:
+
+```powershell
+python -m unittest tests.live_e2e -v
+```
+
+This uses API credits. It checks direct replies, arithmetic, both branches of a
+weather-dependent todo and a follow-up. Weather is simulated; the model is real.
+Each case starts in an empty temporary workspace without approval for writes,
+shell commands or web search. Tool registration lives in `tools/__init__.py`;
+`tools/workspace.py` only resolves and checks file paths.

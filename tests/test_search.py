@@ -6,7 +6,7 @@ import httpx
 
 from model import ModelReply
 from runtime import AgentSession
-from test_runtime import call
+from tests.helpers import call
 from tools import build_tools
 
 
