@@ -9,7 +9,7 @@ class RegistryTests(unittest.TestCase):
         specs = build_tools().specs()
         json.dumps(specs)
         functions = {s['function']['name']: s['function'] for s in specs}
-        self.assertNotIn('workspace', functions)
+        self.assertEqual(set(functions), {'calculator', 'search', 'weather', 'todo'})
         schema = functions['calculator']['parameters']
         self.assertFalse(schema['additionalProperties'])
         self.assertEqual(schema['properties']['op']['enum'], ['+', '-', '*', '/'])

@@ -1,5 +1,4 @@
 import os
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -22,11 +21,6 @@ class LiveTests(unittest.TestCase):
         )
 
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        original = Path.cwd()
-        os.chdir(folder.name)
-        self.addCleanup(os.chdir, original)
         self.session = AgentSession(self.model)
         self.events = []
 
