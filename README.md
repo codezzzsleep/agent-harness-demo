@@ -7,9 +7,8 @@ A small terminal chat agent using the OpenAI Python SDK with MiniMax's OpenAI-co
 - `cli.py`: `.env` loading, terminal input/output, and process entry point
 - `model.py`: OpenAI-compatible model transport and response type
 - `runtime.py`: one in-memory conversation session and message history
-- `tools.py`: per-session registry, tool schemas and validation
-- `workspace.py`: file tools and Bash command execution
-- `test_cli.py`, `test_tools.py`: offline chat and tool tests
+- `tools/`: one module per tool, shared file policy in `workspace.py`, schema validation in `registry.py`
+- `test_*.py`: offline chat, loop and tool tests
 
 Each session has a calculator, simulated weather lookup and in-memory todos.
 `session.tools.specs()` generates function schemas from signatures and docstrings.
@@ -18,6 +17,16 @@ The model receives tool schemas on each request. The runtime executes calls in o
 returns JSON results by call ID and asks the model again. Each user input permits
 five rounds of tools plus a final answer. `tool>` shows each execution status.
 Completed actions stay in history even if a later request fails. Todos are discarded on exit.
+
+## Web search
+
+`search(query, limit=3)` sends the approved query to Tavily's public search API
+using `TAVILY_API_KEY` from `.env` when configured. Without it the request is
+anonymous; if rejected with 401, configure the key and restart the CLI.
+Review the query for private information before accepting. Results
+include titles, URLs and short snippets (up to five results). Rate limits and
+network errors are reported to the model, not replaced with simulated results.
+`find` searches local filenames only.
 
 ## Workspace tools
 
