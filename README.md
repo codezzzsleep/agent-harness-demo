@@ -2,6 +2,8 @@
 
 A small terminal chat agent using the OpenAI Python SDK with MiniMax's OpenAI-compatible API. It keeps a local conversation history and builds a smaller model context when the session grows.
 
+[架构设计题](Architecture_Design.md) · [AI Prompt 与问题解决记录](AI_Prompt.md)
+
 ## Layout
 
 - `cli.py` loads configuration and handles chat and session commands.
